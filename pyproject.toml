@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sonic-heartbeat"
+version = "0.1.0"
+description = "Sub-bass heartbeat & audio-driven game mechanics engine (Python DSP + Web Demo + Unity/Godot bridges)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "numpy>=1.24.0",
+    "scipy>=1.10.0",
+    "soundfile>=0.12.0",
+    "av>=12.0.0",
+    "websockets>=12.0",
+]
+
+[project.scripts]
+sonic-analyze = "engine_py.analyzer:main"
+sonic-live = "engine_py.realtime_bridge:main"

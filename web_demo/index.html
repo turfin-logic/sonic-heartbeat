@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SONIC HEARTBEAT // Pulse Arena</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="dragOverlay" class="drag-overlay hidden" aria-hidden="true">
+    <div class="drag-box">
+      <div class="drag-icon">◈</div>
+      <h2>DROP AUDIO TRACK</h2>
+      <p>Supports .mp3, .wav, .webm, .ogg — Real-time Web Audio DSP</p>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Left / Top Compact Control Bar -->
+    <aside class="panel control-panel">
+      <header class="brand">
+        <div class="brand-badge">DSP ENGINE v1.0</div>
+        <h1>SONIC HEARTBEAT</h1>
+        <p class="subtitle">PULSE ARENA // CYBER-PHONK</p>
+      </header>
+
+      <div id="statusBanner" class="status-banner status-info" role="status">
+        Initializing Pulse Arena...
+      </div>
+
+      <section class="control-group">
+        <div class="group-label">AUDIO / DATA MODE</div>
+
+        <button id="btnZakhelo" class="btn btn-primary" type="button">
+          <span class="btn-dot"></span>
+          <span id="btnZakheloText">Play ZAKHELO Beatmap</span>
+        </button>
+
+        <label class="file-drop-btn" for="audioFileInput">
+          <span>Drop or Load Audio File</span>
+          <small>.mp3 .wav .webm .ogg</small>
+        </label>
+        <input id="audioFileInput" type="file" accept=".mp3,.wav,.webm,.ogg,audio/*" hidden />
+
+        <button id="btnBridge" class="btn btn-secondary" type="button">
+          <span class="btn-dot"></span>
+          <span id="btnBridgeText">Connect Live Bridge</span>
+        </button>
+        <div class="endpoint-hint">ws://127.0.0.1:8765</div>
+      </section>
+
+      <section class="control-group">
+        <div class="group-label">ARENA CONTROLS</div>
+        <div class="btn-row">
+          <button id="btnControlMode" class="btn btn-ghost" type="button">
+            Input: WASD / Arrows
+          </button>
+          <button id="btnAudioMute" class="btn btn-ghost" type="button">
+            Synth: ON
+          </button>
+        </div>
+        <button id="btnResetGame" class="btn btn-ghost" type="button">
+          Reset Arena Run
+        </button>
+      </section>
+
+      <section class="keybinds">
+        <div class="group-label">COMBAT TELEMETRY</div>
+        <ul>
+          <li><kbd>WASD</kbd> / <kbd>Arrows</kbd> <span>Pilot Neon Orb</span></li>
+          <li><kbd>Space</kbd> / <kbd>Click</kbd> <span>Beat Dash &amp; Parry (&le;140ms)</span></li>
+          <li><kbd>Cyan Orbs</kbd> <span>+100 &times; Combo</span></li>
+          <li><kbd>Red Shards</kbd> <span>Dodge or Sync-Parry</span></li>
+        </ul>
+      </section>
+    </aside>
+
+    <!-- Center Playable HTML5 Canvas Arena -->
+    <main class="arena-stage">
+      <div class="hud-bar">
+        <div class="hud-metric">
+          <span class="hud-label">SCORE</span>
+          <span id="hudScore" class="hud-value mono">000000</span>
+        </div>
+        <div class="hud-metric">
+          <span class="hud-label">COMBO</span>
+          <span id="hudCombo" class="hud-value mono combo-val">x1</span>
+        </div>
+        <div class="hud-metric">
+          <span class="hud-label">SYNC ACC</span>
+          <span id="hudAccuracy" class="hud-value mono">100%</span>
+        </div>
+        <div class="hud-metric hud-hp-wrap">
+          <div class="hp-header">
+            <span class="hud-label">SHIELD</span>
+            <span id="hudHpText" class="mono">100 / 100</span>
+          </div>
+          <div class="hp-track">
+            <div id="hudHpBar" class="hp-fill" style="width: 100%"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="canvasContainer" class="canvas-wrap">
+        <canvas id="arenaCanvas"></canvas>
+
+        <div id="gameOverOverlay" class="gameover-overlay hidden">
+          <div class="gameover-card">
+            <div class="gameover-tag">SHIELD DEPLETED</div>
+            <h2>SYSTEM OVERLOAD</h2>
+            <div class="gameover-stats mono">
+              <div><span>FINAL SCORE</span><strong id="finalScore">0</strong></div>
+              <div><span>MAX COMBO</span><strong id="finalCombo">x1</strong></div>
+              <div><span>SYNC ACCURACY</span><strong id="finalAccuracy">0%</strong></div>
+            </div>
+            <button id="btnRestartRun" class="btn btn-primary" type="button">
+              REBOOT ARENA [R]
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Right / Bottom Live DSP Telemetry Panel -->
+    <aside class="panel telemetry-panel">
+      <div class="telemetry-header">
+        <div>
+          <div class="group-label">ACTIVE TRACK</div>
+          <div id="telTrackName" class="track-name mono">STANDBY</div>
+        </div>
+        <span id="telSectionBadge" class="section-badge badge-standby">STANDBY</span>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label">TEMPO</span>
+          <span id="telBpm" class="kpi-val mono accent-gold">--.--</span>
+          <span class="kpi-unit">BPM</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">HEARTBEAT</span>
+          <span id="telHeartbeatPct" class="kpi-val mono accent-crimson">0%</span>
+          <span class="kpi-unit">0.55 SUB + 0.45 BASS</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">TIME</span>
+          <span id="telTime" class="kpi-val mono">00:00.0</span>
+          <span id="telDuration" class="kpi-unit">/ 00:00.0</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">RMS ENERGY</span>
+          <span id="telRmsPct" class="kpi-val mono">0%</span>
+          <span class="kpi-unit">FULL SPECTRUM</span>
+        </div>
+      </div>
+
+      <section class="meters-section">
+        <div class="group-label">SPECTRAL BANDS</div>
+
+        <div class="meter-row">
+          <div class="meter-meta">
+            <span>SUB-BASS <small>20–60Hz</small></span>
+            <span id="valSub" class="mono">0%</span>
+          </div>
+          <div class="meter-track"><div id="meterSub" class="meter-fill fill-cyan"></div></div>
+        </div>
+
+        <div class="meter-row">
+          <div class="meter-meta">
+            <span>BASS <small>60–150Hz</small></span>
+            <span id="valBass" class="mono">0%</span>
+          </div>
+          <div class="meter-track"><div id="meterBass" class="meter-fill fill-sky"></div></div>
+        </div>
+
+        <div class="meter-row">
+          <div class="meter-meta">
+            <span>MID <small>400–2kHz</small></span>
+            <span id="valMid" class="mono">0%</span>
+          </div>
+          <div class="meter-track"><div id="meterMid" class="meter-fill fill-violet"></div></div>
+        </div>
+
+        <div class="meter-row">
+          <div class="meter-meta">
+            <span>HIGH <small>6–16kHz</small></span>
+            <span id="valHigh" class="mono">0%</span>
+          </div>
+          <div class="meter-track"><div id="meterHigh" class="meter-fill fill-gold"></div></div>
+        </div>
+
+        <div class="meter-row">
+          <div class="meter-meta">
+            <span>HEARTBEAT SURGE</span>
+            <span id="valHeartbeat" class="mono">0%</span>
+          </div>
+          <div class="meter-track"><div id="meterHeartbeat" class="meter-fill fill-crimson"></div></div>
+        </div>
+      </section>
+
+      <section class="osc-section">
+        <div class="osc-header">
+          <span class="group-label">HEARTBEAT OSCILLOSCOPE</span>
+          <div class="osc-legend mono">
+            <span class="leg-hb">HB</span>
+            <span class="leg-beat">BEAT</span>
+            <span class="leg-drop">70% DROP</span>
+          </div>
+        </div>
+        <div class="osc-wrap">
+          <canvas id="oscCanvas"></canvas>
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <script src="pulse_game.js"></script>
+</body>
+</html>
