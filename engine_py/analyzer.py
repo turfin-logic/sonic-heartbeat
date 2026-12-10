@@ -50,10 +50,13 @@ def main() -> None:
     args = parser.parse_args()
 
     beatmap, bench = analyze_file_to_json(args.input, args.output, args.name, args.fps)
+    phys = beatmap.get("physics_summary", {})
     print(f"[Sonic Heartbeat] Analyzed: {beatmap['track_name']} ({beatmap['duration_s']}s @ {beatmap['sample_rate_hz']} Hz)")
     print(f"  Tempo      : {beatmap['bpm_groove']} BPM (groove) | {beatmap['bpm_subdivision']} BPM (subdivision)")
     print(f"  Sub+Bass   : {beatmap['band_power_pct']['sub_bass'] + beatmap['band_power_pct']['bass']:.2f}% of total power")
     print(f"  Beats      : {bench['beats_detected']} detected | {bench['heartbeat_surge_pct']}% surge frames")
+    if phys:
+        print(f"  Physics    : peak_T={phys.get('peak_temp_k')} K | centroid={phys.get('mean_centroid_hz')} Hz | peak_P={phys.get('peak_pressure_pa')} Pa")
     print(f"  Benchmark  : decode={bench['decode_ms']}ms | dsp={bench['dsp_total_ms']}ms ({bench['per_frame_ms']} ms/frame vs {bench['frame_budget_ms']}ms budget)")
     print(f"  Saved JSON : {args.output}")
 

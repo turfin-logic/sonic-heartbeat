@@ -55,10 +55,10 @@ body {
   background: rgba(17, 21, 33, 0.92);
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 14px;
+  padding: 12px 14px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   overflow-y: auto;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
 }
@@ -487,17 +487,17 @@ body {
 .kpi-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 7px;
 }
 
 .kpi-card {
   background: var(--panel-elev);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 9px 10px;
+  padding: 7px 9px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
 .kpi-label {
@@ -508,14 +508,14 @@ body {
 }
 
 .kpi-val {
-  font-size: 1.15rem;
+  font-size: 1.08rem;
   font-weight: 700;
   color: #ffffff;
 }
 
 .kpi-unit {
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: 9px;
   color: var(--muted);
 }
 
@@ -526,30 +526,30 @@ body {
 .meters-section {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 6px;
 }
 
 .meter-row {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .meter-meta {
   display: flex;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--text);
 }
 
 .meter-meta small {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 9.5px;
   color: var(--muted);
 }
 
 .meter-track {
-  height: 7px;
+  height: 6px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.06);
   overflow: hidden;
@@ -567,12 +567,123 @@ body {
 .fill-violet { background: linear-gradient(90deg, #7e22ce, var(--violet)); }
 .fill-gold { background: linear-gradient(90deg, #ca8a04, var(--gold)); }
 .fill-crimson { background: linear-gradient(90deg, #be123c, var(--crimson)); box-shadow: 0 0 10px rgba(244, 63, 94, 0.6); }
+.fill-thermal { background: linear-gradient(90deg, #ea580c, #facc15, #fef08a); box-shadow: 0 0 8px rgba(250, 204, 21, 0.45); }
+.fill-amber { background: linear-gradient(90deg, #e11d48, #fb923c); }
+.fill-emerald { background: linear-gradient(90deg, #0d9488, #34d399); }
+
+/* Physics & Chemistry Card */
+.physics-card {
+  background: rgba(22, 27, 42, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  border-radius: 9px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.physics-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.phase-badge {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  text-transform: uppercase;
+}
+
+.phase-condensed {
+  color: var(--cyan);
+  background: rgba(34, 211, 238, 0.12);
+  border-color: rgba(34, 211, 238, 0.35);
+}
+
+.phase-kinetic {
+  color: var(--gold);
+  background: rgba(250, 204, 21, 0.14);
+  border-color: rgba(250, 204, 21, 0.45);
+}
+
+.phase-ionized {
+  color: #fdba74;
+  background: rgba(249, 115, 22, 0.22);
+  border-color: rgba(251, 146, 60, 0.65);
+  box-shadow: 0 0 10px rgba(249, 115, 22, 0.32);
+}
+
+.phase-supernova {
+  color: #ffffff;
+  background: linear-gradient(135deg, rgba(250, 204, 21, 0.38), rgba(34, 211, 238, 0.35));
+  border-color: #fde047;
+  box-shadow: 0 0 14px rgba(253, 224, 71, 0.55);
+}
+
+.physics-stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5px;
+}
+
+.phy-stat {
+  background: rgba(10, 12, 18, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  border-radius: 6px;
+  padding: 4px 7px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.phy-label {
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+
+.phy-val {
+  font-size: 11px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.physics-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.meter-row.compact {
+  gap: 2px;
+}
+
+.meter-row.compact .meter-meta {
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.meter-row.compact .meter-meta .mono {
+  color: var(--text);
+}
+
+.meter-row.compact .meter-track {
+  height: 5px;
+}
 
 /* Oscilloscope */
 .osc-section {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 5px;
   margin-top: auto;
 }
 
@@ -593,7 +704,7 @@ body {
 .leg-drop { color: #fda4af; }
 
 .osc-wrap {
-  height: 120px;
+  height: 82px;
   background: #07090e;
   border: 1px solid var(--border);
   border-radius: 8px;

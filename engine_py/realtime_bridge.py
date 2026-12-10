@@ -69,7 +69,7 @@ class Broadcaster:
         # 1) UDP JSON for Godot PacketPeerUDP / Unity UdpClient
         self.udp_sock.sendto(raw, self.udp_target)
 
-        # 2) Binary OSC /heartbeat/frame (heartbeat, rms, sub_bass, bass, mid, high, beat_int, bpm)
+        # 2) Binary OSC /heartbeat/frame (audio + physics/chemistry fields)
         osc_pkt = encode_osc_message(
             "/heartbeat/frame",
             feat.heartbeat,
@@ -80,6 +80,9 @@ class Broadcaster:
             feat.high,
             1 if feat.beat else 0,
             feat.bpm,
+            feat.temp_k,
+            feat.reaction_rate,
+            feat.adrenaline,
         )
         self.udp_sock.sendto(osc_pkt, self.osc_target)
 

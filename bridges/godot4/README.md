@@ -29,9 +29,15 @@ Drop-in Godot 4.3+ integration (`HeartbeatReceiver.gd`) supporting both **Live U
    ```
 3. Run your Godot scene. `HeartbeatReceiver` drains all queued UDP packets per frame so visuals stay locked to the latest frame without dropping any `beat == true` trigger in the batch.
 
-**UDP Packet Schema (`127.0.0.1:9001`):**
+**UDP Packet Schema (`127.0.0.1:9001`, LiveFrame v2.0 — 100% backward-compatible with v1.0):**
 ```json
-{"t": 12.34, "rms": 0.48, "heartbeat": 0.86, "sub_bass": 0.91, "bass": 0.74, "mid": 0.31, "high": 0.19, "onset": 0.82, "beat": true, "bpm": 75.0}
+{
+  "t": 12.34, "rms": 0.48, "heartbeat": 0.86, "sub_bass": 0.91, "bass": 0.74,
+  "mid": 0.31, "high": 0.19, "onset": 0.82, "beat": true, "bpm": 75.0,
+  "centroid_hz": 1120.5, "flatness": 0.14, "pressure_pa": 0.42,
+  "temp_k": 512.4, "phase": "KINETIC", "reaction_rate": 0.46,
+  "adrenaline": 0.78, "serotonin": 0.41, "chladni_n": 5, "chladni_m": 5
+}
 ```
 
 ---
@@ -64,6 +70,7 @@ func _ready() -> void:
 	receiver.beat_hit.connect(_on_beat_hit)
 	receiver.heartbeat_surge.connect(_on_heartbeat_surge)
 	receiver.frame_updated.connect(_on_frame_updated)
+	receiver.phase_changed.connect(_on_phase_changed)
 
 func _on_beat_hit(strength: float, is_drop: bool) -> void:
 	if is_drop:
@@ -73,10 +80,17 @@ func _on_heartbeat_surge(intensity: float) -> void:
 	# Fires when heartbeat >= heartbeat_threshold (default 0.70)
 	modulate = Color(1.0, 1.0 - intensity * 0.4, 1.0 - intensity * 0.4)
 
+func _on_phase_changed(new_phase: String) -> void:
+	# Values: "CONDENSED", "KINETIC", "IONIZED", "SUPERNOVA"
+	# (automatically derived from temp_k when omitted in offline beatmaps)
+	print("Matter phase transitioned to: ", new_phase)
+
 func _on_frame_updated(data: Dictionary) -> void:
-	# Keys: t, rms, heartbeat, sub_bass, bass, mid, high, onset, bpm, beat
+	# Includes DSP keys + v1.1/v2.0 physics/chemistry keys when present
 	pass
 ```
 
 Direct properties are also updated every frame on `HeartbeatReceiver`:
-`heartbeat`, `sub_bass`, `bass`, `mid`, `high`, `rms`, `onset`, `current_bpm`, plus beatmap metadata (`schema_version`, `track_name`, `duration_s`, `bpm_groove`, `bpm_subdivision`, `frame_rate_hz`).
+- **DSP:** `heartbeat`, `sub_bass`, `bass`, `mid`, `high`, `rms`, `onset`, `current_bpm`
+- **Physics & Chemistry (Schema v1.1 / LiveFrame v2.0):** `centroid_hz`, `flatness`, `pressure_pa`, `temp_k` (default `293.15`), `matter_phase` (default `"CONDENSED"`), `reaction_rate` (`[0, 1]`), `adrenaline` (`[0, 1]`), `serotonin` (`[0, 1]`), `chladni_n` (default `2`), `chladni_m` (default `3`)
+- **Beatmap Metadata:** `schema_version`, `track_name`, `duration_s`, `bpm_groove`, `bpm_subdivision`, `frame_rate_hz`

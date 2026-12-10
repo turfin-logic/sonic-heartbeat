@@ -54,6 +54,16 @@ namespace SonicHeartbeat
             public float mid;
             public float high;
             public float onset;
+            public float centroid_hz;
+            public float flatness;
+            public float pressure_pa;
+            public float temp_k;
+            public string phase;
+            public float reaction_rate;
+            public float adrenaline;
+            public float serotonin;
+            public int chladni_n;
+            public int chladni_m;
         }
 
         [Serializable]
@@ -69,6 +79,16 @@ namespace SonicHeartbeat
             public float onset;
             public bool beat;
             public float bpm;
+            public float centroid_hz;
+            public float flatness;
+            public float pressure_pa;
+            public float temp_k;
+            public string phase;
+            public float reaction_rate;
+            public float adrenaline;
+            public float serotonin;
+            public int chladni_n;
+            public int chladni_m;
         }
 
         [Header("Source")]
@@ -85,9 +105,15 @@ namespace SonicHeartbeat
         [SerializeField] private Transform cameraTransform;
         [SerializeField] private float shakeStrength = 0.25f;
 
+        private const float AmbientTempK = 293.15f;
+        private const string DefaultPhase = "CONDENSED";
+        private const int DefaultChladniN = 2;
+        private const int DefaultChladniM = 3;
+
         [Header("Events")]
         public UnityEvent<float, bool> onBeatHit = new UnityEvent<float, bool>();
         public UnityEvent<float> onHeartbeatSurge = new UnityEvent<float>();
+        public UnityEvent<string> onPhaseChanged = new UnityEvent<string>();
 
         public float Heartbeat { get; private set; }
         public float SubBass { get; private set; }
@@ -96,6 +122,19 @@ namespace SonicHeartbeat
         public float High { get; private set; }
         public float Rms { get; private set; }
         public float CurrentBpm { get; private set; }
+
+        // Physics, thermodynamics, neurochemistry, and cymatics telemetry (v1.1 / v2.0).
+        public float CentroidHz { get; private set; }
+        public float Flatness { get; private set; }
+        public float PressurePa { get; private set; }
+        public float TempK { get; private set; } = AmbientTempK;
+        public string MatterPhase { get; private set; } = DefaultPhase;
+        public float ReactionRate { get; private set; }
+        public float Adrenaline { get; private set; }
+        public float Serotonin { get; private set; }
+        public int ChladniN { get; private set; } = DefaultChladniN;
+        public int ChladniM { get; private set; } = DefaultChladniM;
+
         public BeatmapData LoadedBeatmap => _beatmap;
 
         private readonly ConcurrentQueue<LiveFrame> _frameQueue = new ConcurrentQueue<LiveFrame>();
@@ -322,19 +361,25 @@ namespace SonicHeartbeat
                 return;
             }
 
-            Heartbeat = latest.heartbeat;
-            SubBass = latest.sub_bass;
-            Bass = latest.bass;
-            Mid = latest.mid;
-            High = latest.high;
-            Rms = latest.rms;
-            CurrentBpm = latest.bpm;
-
-            if (Heartbeat >= heartbeatThreshold)
-            {
-                onHeartbeatSurge?.Invoke(Heartbeat);
-                _shakeAmount = Mathf.Max(_shakeAmount, Heartbeat);
-            }
+            ApplyTelemetry(
+                latest.heartbeat,
+                latest.sub_bass,
+                latest.bass,
+                latest.mid,
+                latest.high,
+                latest.rms,
+                latest.bpm,
+                latest.centroid_hz,
+                latest.flatness,
+                latest.pressure_pa,
+                latest.temp_k,
+                latest.phase,
+                latest.reaction_rate,
+                latest.adrenaline,
+                latest.serotonin,
+                latest.chladni_n,
+                latest.chladni_m
+            );
 
             if (anyBeat)
             {
@@ -385,19 +430,25 @@ namespace SonicHeartbeat
             }
 
             TimelineFrame frame = timeline[_timelineCursor];
-            Heartbeat = frame.heartbeat;
-            SubBass = frame.sub_bass;
-            Bass = frame.bass;
-            Mid = frame.mid;
-            High = frame.high;
-            Rms = frame.rms;
-            CurrentBpm = _beatmap.bpm_groove;
-
-            if (Heartbeat >= heartbeatThreshold)
-            {
-                onHeartbeatSurge?.Invoke(Heartbeat);
-                _shakeAmount = Mathf.Max(_shakeAmount, Heartbeat);
-            }
+            ApplyTelemetry(
+                frame.heartbeat,
+                frame.sub_bass,
+                frame.bass,
+                frame.mid,
+                frame.high,
+                frame.rms,
+                _beatmap.bpm_groove,
+                frame.centroid_hz,
+                frame.flatness,
+                frame.pressure_pa,
+                frame.temp_k,
+                frame.phase,
+                frame.reaction_rate,
+                frame.adrenaline,
+                frame.serotonin,
+                frame.chladni_n,
+                frame.chladni_m
+            );
 
             if (beats != null)
             {
@@ -409,6 +460,74 @@ namespace SonicHeartbeat
                     _beatCursor++;
                 }
             }
+        }
+
+        private void ApplyTelemetry(
+            float heartbeat,
+            float subBass,
+            float bass,
+            float mid,
+            float high,
+            float rms,
+            float bpm,
+            float centroidHz,
+            float flatness,
+            float pressurePa,
+            float tempK,
+            string phase,
+            float reactionRate,
+            float adrenaline,
+            float serotonin,
+            int chladniN,
+            int chladniM)
+        {
+            Heartbeat = heartbeat;
+            SubBass = subBass;
+            Bass = bass;
+            Mid = mid;
+            High = high;
+            Rms = rms;
+            CurrentBpm = bpm;
+
+            CentroidHz = centroidHz;
+            Flatness = flatness;
+            PressurePa = pressurePa;
+            TempK = tempK > 0f ? tempK : AmbientTempK;
+            ReactionRate = reactionRate;
+            Adrenaline = adrenaline;
+            Serotonin = serotonin;
+            ChladniN = chladniN > 0 ? chladniN : DefaultChladniN;
+            ChladniM = chladniM > 0 ? chladniM : DefaultChladniM;
+
+            string nextPhase = string.IsNullOrEmpty(phase) ? ClassifyMatterPhase(TempK) : phase;
+            if (!string.Equals(nextPhase, MatterPhase, StringComparison.Ordinal))
+            {
+                MatterPhase = nextPhase;
+                onPhaseChanged?.Invoke(MatterPhase);
+            }
+
+            if (Heartbeat >= heartbeatThreshold)
+            {
+                onHeartbeatSurge?.Invoke(Heartbeat);
+                _shakeAmount = Mathf.Max(_shakeAmount, Heartbeat);
+            }
+        }
+
+        private static string ClassifyMatterPhase(float tempK)
+        {
+            if (tempK < 350f)
+            {
+                return "CONDENSED";
+            }
+            if (tempK < 650f)
+            {
+                return "KINETIC";
+            }
+            if (tempK < 1100f)
+            {
+                return "IONIZED";
+            }
+            return "SUPERNOVA";
         }
 
         private void UpdateVisuals(float deltaTime)
@@ -569,6 +688,36 @@ namespace SonicHeartbeat
                     case "beat":
                         if (bool.TryParse(rawVal, out frame.beat)) parsedAny = true;
                         break;
+                    case "centroid_hz":
+                        if (TryParseFloat(rawVal, out frame.centroid_hz)) parsedAny = true;
+                        break;
+                    case "flatness":
+                        if (TryParseFloat(rawVal, out frame.flatness)) parsedAny = true;
+                        break;
+                    case "pressure_pa":
+                        if (TryParseFloat(rawVal, out frame.pressure_pa)) parsedAny = true;
+                        break;
+                    case "temp_k":
+                        if (TryParseFloat(rawVal, out frame.temp_k)) parsedAny = true;
+                        break;
+                    case "phase":
+                        if (TryParseJsonString(rawVal, out frame.phase)) parsedAny = true;
+                        break;
+                    case "reaction_rate":
+                        if (TryParseFloat(rawVal, out frame.reaction_rate)) parsedAny = true;
+                        break;
+                    case "adrenaline":
+                        if (TryParseFloat(rawVal, out frame.adrenaline)) parsedAny = true;
+                        break;
+                    case "serotonin":
+                        if (TryParseFloat(rawVal, out frame.serotonin)) parsedAny = true;
+                        break;
+                    case "chladni_n":
+                        if (TryParseInt(rawVal, out frame.chladni_n)) parsedAny = true;
+                        break;
+                    case "chladni_m":
+                        if (TryParseInt(rawVal, out frame.chladni_m)) parsedAny = true;
+                        break;
                 }
 
                 pos = valEnd + 1;
@@ -580,6 +729,27 @@ namespace SonicHeartbeat
         private static bool TryParseFloat(string s, out float value)
         {
             return float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+        }
+
+        private static bool TryParseInt(string s, out int value)
+        {
+            return int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+        }
+
+        private static bool TryParseJsonString(string s, out string value)
+        {
+            if (s.Length >= 2 && s[0] == '"' && s[s.Length - 1] == '"')
+            {
+                value = s.Substring(1, s.Length - 2);
+                return true;
+            }
+            if (string.Equals(s, "null", StringComparison.OrdinalIgnoreCase))
+            {
+                value = null;
+                return true;
+            }
+            value = null;
+            return false;
         }
     }
 }

@@ -8,6 +8,12 @@ extends Node
 signal beat_hit(strength: float, is_drop: bool)
 signal heartbeat_surge(intensity: float)
 signal frame_updated(data: Dictionary)
+signal phase_changed(new_phase: String)
+
+const AMBIENT_TEMP_K: float = 293.15
+const DEFAULT_PHASE: String = "CONDENSED"
+const DEFAULT_CHLADNI_N: int = 2
+const DEFAULT_CHLADNI_M: int = 3
 
 @export_group("Source")
 @export var use_live_udp: bool = true
@@ -33,6 +39,18 @@ var high: float = 0.0
 var rms: float = 0.0
 var onset: float = 0.0
 var current_bpm: float = 0.0
+
+## Latest physics, thermodynamics, neurochemistry, and cymatics telemetry (v1.1 / v2.0).
+var centroid_hz: float = 0.0
+var flatness: float = 0.0
+var pressure_pa: float = 0.0
+var temp_k: float = AMBIENT_TEMP_K
+var matter_phase: String = DEFAULT_PHASE
+var reaction_rate: float = 0.0
+var adrenaline: float = 0.0
+var serotonin: float = 0.0
+var chladni_n: int = DEFAULT_CHLADNI_N
+var chladni_m: int = DEFAULT_CHLADNI_M
 
 ## Metadata loaded from an offline beatmap JSON.
 var schema_version: String = ""
@@ -83,7 +101,7 @@ func _process(delta: float) -> void:
 	_update_visuals(delta)
 
 
-## Loads and parses an offline Sonic Heartbeat JSON beatmap (schema v1.0).
+## Loads and parses an offline Sonic Heartbeat JSON beatmap (schema v1.0 / v1.1).
 func load_beatmap(path: String) -> bool:
 	if not FileAccess.file_exists(path):
 		push_error("HeartbeatReceiver: Beatmap file not found: %s" % path)
@@ -223,6 +241,8 @@ func _process_offline_beatmap() -> void:
 	var payload: Dictionary = frame_src.duplicate()
 	payload["beat"] = beat_fired
 	payload["bpm"] = bpm_groove
+	if not payload.has("phase") or payload["phase"] == null or str(payload["phase"]).is_empty():
+		payload["phase"] = matter_phase
 	frame_updated.emit(payload)
 
 	if heartbeat >= heartbeat_threshold:
@@ -231,14 +251,52 @@ func _process_offline_beatmap() -> void:
 
 
 func _apply_telemetry(d: Dictionary, bpm_val: float) -> void:
-	rms = float(d.get("rms", 0.0))
-	heartbeat = float(d.get("heartbeat", 0.0))
-	sub_bass = float(d.get("sub_bass", 0.0))
-	bass = float(d.get("bass", 0.0))
-	mid = float(d.get("mid", 0.0))
-	high = float(d.get("high", 0.0))
-	onset = float(d.get("onset", 0.0))
+	rms = _get_float(d, "rms", 0.0)
+	heartbeat = _get_float(d, "heartbeat", 0.0)
+	sub_bass = _get_float(d, "sub_bass", 0.0)
+	bass = _get_float(d, "bass", 0.0)
+	mid = _get_float(d, "mid", 0.0)
+	high = _get_float(d, "high", 0.0)
+	onset = _get_float(d, "onset", 0.0)
 	current_bpm = bpm_val
+
+	centroid_hz = _get_float(d, "centroid_hz", 0.0)
+	flatness = _get_float(d, "flatness", 0.0)
+	pressure_pa = _get_float(d, "pressure_pa", 0.0)
+	temp_k = _get_float(d, "temp_k", AMBIENT_TEMP_K)
+	reaction_rate = _get_float(d, "reaction_rate", 0.0)
+	adrenaline = _get_float(d, "adrenaline", 0.0)
+	serotonin = _get_float(d, "serotonin", 0.0)
+	chladni_n = _get_int(d, "chladni_n", DEFAULT_CHLADNI_N)
+	chladni_m = _get_int(d, "chladni_m", DEFAULT_CHLADNI_M)
+
+	var raw_phase: Variant = d.get("phase", null)
+	var next_phase: String = str(raw_phase) if raw_phase != null else ""
+	if next_phase.is_empty():
+		next_phase = _classify_matter_phase(temp_k)
+	if next_phase != matter_phase:
+		matter_phase = next_phase
+		phase_changed.emit(matter_phase)
+
+
+static func _get_float(d: Dictionary, key: String, fallback: float) -> float:
+	var val: Variant = d.get(key, null)
+	return float(val) if val != null else fallback
+
+
+static func _get_int(d: Dictionary, key: String, fallback: int) -> int:
+	var val: Variant = d.get(key, null)
+	return int(val) if val != null else fallback
+
+
+static func _classify_matter_phase(t_k: float) -> String:
+	if t_k < 350.0:
+		return "CONDENSED"
+	if t_k < 650.0:
+		return "KINETIC"
+	if t_k < 1100.0:
+		return "IONIZED"
+	return "SUPERNOVA"
 
 
 func _binary_search_time(entries: Array, t: float) -> int:

@@ -19,6 +19,18 @@
   const WS_URL = "ws://127.0.0.1:8765";
   const BEATMAP_URL = "../examples/zakhelo_beatmap.json";
 
+  // Physics & Chemistry constants
+  const AMBIENT_TEMP_K = 293.15;
+  const GAS_CONSTANT_R = 8.31446;
+  const ACTIVATION_ENERGY = 14500.0;
+  const REF_PRESSURE_PA = 20e-6;
+  const SPRING_K = 180.0;
+  const DAMPING_C = 16.0;
+  const SPRING_MASS = 1.0;
+  const COOLING_COEFF = 0.28;
+  const HEATING_GAIN = 420.0;
+  const CHLADNI_SIZE = 52;
+
   // ---------------------------------------------------------------------------
   // DOM References
   // ---------------------------------------------------------------------------
@@ -65,6 +77,18 @@
     valHigh: document.getElementById("valHigh"),
     valHeartbeat: document.getElementById("valHeartbeat"),
 
+    phyPhaseBadge: document.getElementById("phyPhaseBadge"),
+    phyTemp: document.getElementById("phyTemp"),
+    phyPressure: document.getElementById("phyPressure"),
+    phyCentroid: document.getElementById("phyCentroid"),
+    phyChladni: document.getElementById("phyChladni"),
+    meterArrhenius: document.getElementById("meterArrhenius"),
+    valArrhenius: document.getElementById("valArrhenius"),
+    meterAdrenaline: document.getElementById("meterAdrenaline"),
+    valAdrenaline: document.getElementById("valAdrenaline"),
+    meterSerotonin: document.getElementById("meterSerotonin"),
+    valSerotonin: document.getElementById("valSerotonin"),
+
     arenaCanvas: document.getElementById("arenaCanvas"),
     oscCanvas: document.getElementById("oscCanvas"),
     canvasContainer: document.getElementById("canvasContainer"),
@@ -96,6 +120,211 @@
   function setStatus(message, kind = "info") {
     dom.statusBanner.textContent = message;
     dom.statusBanner.className = `status-banner status-${kind}`;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Physics, Thermodynamics, Arrhenius Chemistry, Neurochemistry & Cymatics
+  // ---------------------------------------------------------------------------
+  function classifyMatterPhase(tempK) {
+    if (tempK < 350.0) return "CONDENSED";
+    if (tempK < 650.0) return "KINETIC";
+    if (tempK < 1100.0) return "IONIZED";
+    return "SUPERNOVA";
+  }
+
+  function arrheniusRateNormalized(tempK) {
+    const tSafe = Math.max(200.0, tempK);
+    const kRaw = Math.exp(-ACTIVATION_ENERGY / (GAS_CONSTANT_R * tSafe));
+    const kAmb = Math.exp(-ACTIVATION_ENERGY / (GAS_CONSTANT_R * AMBIENT_TEMP_K));
+    const kMax = Math.exp(-ACTIVATION_ENERGY / (GAS_CONSTANT_R * 1350.0));
+    if (kMax <= kAmb) return 0;
+    return clamp((kRaw - kAmb) / (kMax - kAmb), 0, 1);
+  }
+
+  function acousticPressurePa(rmsNorm) {
+    const clamped = clamp(rmsNorm, 1e-5, 1.0);
+    const splDb = 94.0 + 20.0 * Math.log10(clamped);
+    return REF_PRESSURE_PA * Math.pow(10, splDb / 20.0);
+  }
+
+  function cymaticModes(centroidHz, subBass) {
+    const n = clamp(2 + Math.floor(clamp(subBass, 0, 1) * 4.0), 2, 6);
+    const mBase = clamp(
+      3 + Math.floor(clamp((centroidHz - 120.0) / 2400.0, 0, 1) * 6.0),
+      3,
+      9
+    );
+    const m = mBase === n ? (mBase < 9 ? mBase + 1 : mBase - 1) : mBase;
+    return [n, m];
+  }
+
+  function lerpRgb(c0, c1, t) {
+    const u = clamp(t, 0, 1);
+    return [
+      Math.round(lerp(c0[0], c1[0], u)),
+      Math.round(lerp(c0[1], c1[1], u)),
+      Math.round(lerp(c0[2], c1[2], u)),
+    ];
+  }
+
+  function rgbStr(rgb, alpha = 1) {
+    return alpha >= 1
+      ? `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`
+      : `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha.toFixed(3)})`;
+  }
+
+  /**
+   * Wien's displacement / blackbody thermal palette shift as tempK climbs from
+   * ambient (crimson) -> kinetic (amber-orange) -> ionized (gold-white) -> supernova (blue-white plasma).
+   */
+  function getThermalPalette(tempK, reactionRate) {
+    const isThermalActive = reactionRate >= 0.45;
+    if (tempK < 350) {
+      return {
+        isThermalActive,
+        innerRgb: [255, 228, 230],
+        midRgb: [244, 63, 94],
+        outerRgb: [190, 18, 60],
+        haloRgb: [244, 63, 94],
+        particleHex: COLORS.gold,
+      };
+    }
+    if (tempK < 650) {
+      const u = (tempK - 350) / 300;
+      const mid = lerpRgb([244, 63, 94], [249, 115, 22], u);
+      const outer = lerpRgb([190, 18, 60], [194, 65, 12], u);
+      return {
+        isThermalActive,
+        innerRgb: lerpRgb([255, 228, 230], [254, 240, 138], u),
+        midRgb: mid,
+        outerRgb: outer,
+        haloRgb: mid,
+        particleHex: isThermalActive ? "#fb923c" : COLORS.gold,
+      };
+    }
+    if (tempK < 1100) {
+      const u = (tempK - 650) / 450;
+      const mid = lerpRgb([249, 115, 22], [250, 204, 21], u);
+      const outer = lerpRgb([194, 65, 12], [234, 88, 12], u);
+      return {
+        isThermalActive,
+        innerRgb: lerpRgb([254, 240, 138], [255, 255, 245], u),
+        midRgb: mid,
+        outerRgb: outer,
+        haloRgb: lerpRgb([249, 115, 22], [253, 224, 71], u),
+        particleHex: "#fde047",
+      };
+    }
+    const u = clamp((tempK - 1100) / 350, 0, 1);
+    const mid = lerpRgb([250, 204, 21], [125, 211, 252], u);
+    const outer = lerpRgb([234, 88, 12], [56, 189, 248], u);
+    return {
+      isThermalActive: true,
+      innerRgb: [240, 249, 255],
+      midRgb: mid,
+      outerRgb: outer,
+      haloRgb: lerpRgb([253, 224, 71], [186, 230, 253], u),
+      particleHex: "#bae6fd",
+    };
+  }
+
+  const bioPhysics = {
+    springDisp: 0,
+    springVel: 0,
+    tempK: AMBIENT_TEMP_K,
+    parryHeatK: 0,
+    phase: "CONDENSED",
+    reactionRate: 0,
+    adrenaline: 0,
+    serotonin: 0.35,
+    pressurePa: 0,
+    centroidHz: 0,
+    flatness: 0,
+    chladniN: 2,
+    chladniM: 3,
+    beatPending: false,
+    beatStrengthPending: 0,
+  };
+
+  function resetBioPhysics() {
+    bioPhysics.springDisp = 0;
+    bioPhysics.springVel = 0;
+    bioPhysics.tempK = AMBIENT_TEMP_K;
+    bioPhysics.parryHeatK = 0;
+    bioPhysics.phase = "CONDENSED";
+    bioPhysics.reactionRate = 0;
+    bioPhysics.adrenaline = 0;
+    bioPhysics.serotonin = 0.35;
+    bioPhysics.pressurePa = 0;
+    bioPhysics.centroidHz = 0;
+    bioPhysics.flatness = 0;
+    bioPhysics.chladniN = 2;
+    bioPhysics.chladniM = 3;
+    bioPhysics.beatPending = false;
+    bioPhysics.beatStrengthPending = 0;
+  }
+
+  // Offscreen 52x52 Chladni standing-wave cymatics renderer with precomputed trig LUT
+  const chladniState = {
+    canvas: document.createElement("canvas"),
+    ctx: null,
+    imgData: null,
+    cosLut: [],
+    lastKey: "",
+  };
+  chladniState.canvas.width = CHLADNI_SIZE;
+  chladniState.canvas.height = CHLADNI_SIZE;
+  chladniState.ctx = chladniState.canvas.getContext("2d");
+  chladniState.imgData = chladniState.ctx.createImageData(CHLADNI_SIZE, CHLADNI_SIZE);
+  for (let k = 0; k <= 9; k++) {
+    const row = new Float32Array(CHLADNI_SIZE);
+    for (let i = 0; i < CHLADNI_SIZE; i++) {
+      const u = (i / (CHLADNI_SIZE - 1)) * 2 - 1;
+      row[i] = Math.cos(k * Math.PI * u);
+    }
+    chladniState.cosLut.push(row);
+  }
+
+  function updateChladniCanvas(n, m, energy, reactionRate, palette) {
+    const bucketE = Math.round(clamp(energy, 0, 1) * 20);
+    const bucketR = Math.round(clamp(reactionRate, 0, 1) * 10);
+    const key = `${n}_${m}_${bucketE}_${bucketR}`;
+    if (key === chladniState.lastKey) return;
+    chladniState.lastKey = key;
+
+    const lutN = chladniState.cosLut[clamp(n, 2, 9)];
+    const lutM = chladniState.cosLut[clamp(m, 2, 9)];
+    const data = chladniState.imgData.data;
+
+    // Nodal color shifts from cyber-cyan toward thermal gold/plasma as reactionRate climbs
+    const thermalMix = reactionRate >= 0.45 ? clamp((reactionRate - 0.45) / 0.55, 0, 1) : 0;
+    const baseRgb = lerpRgb([34, 211, 238], palette.haloRgb, thermalMix * 0.85);
+    const intensity = 0.28 + 0.72 * clamp(energy, 0, 1);
+
+    let ptr = 0;
+    for (let iy = 0; iy < CHLADNI_SIZE; iy++) {
+      const cny = lutN[iy];
+      const cmy = lutM[iy];
+      for (let ix = 0; ix < CHLADNI_SIZE; ix++) {
+        const psi = lutN[ix] * cmy - lutM[ix] * cny;
+        const absPsi = Math.abs(psi);
+        if (absPsi < 0.14) {
+          const nodal = Math.pow(1 - absPsi / 0.14, 1.25);
+          const alpha = Math.round(clamp(nodal * intensity * 145, 0, 210));
+          data[ptr] = baseRgb[0];
+          data[ptr + 1] = baseRgb[1];
+          data[ptr + 2] = baseRgb[2];
+          data[ptr + 3] = alpha;
+        } else {
+          data[ptr] = 0;
+          data[ptr + 1] = 0;
+          data[ptr + 2] = 0;
+          data[ptr + 3] = 0;
+        }
+        ptr += 4;
+      }
+    }
+    chladniState.ctx.putImageData(chladniState.imgData, 0, 0);
   }
 
   // ---------------------------------------------------------------------------
@@ -281,6 +510,9 @@
     dom.btnBridge.classList.remove("active");
     dom.btnBridgeText.textContent = "Connect Live Bridge";
 
+    // Reset physics & chemistry state on mode switch
+    resetBioPhysics();
+
     state.mode = "idle";
     state.nextBeatPerfMs = Infinity;
   }
@@ -359,6 +591,28 @@
       state.telemetry.mid = lerp(f0.mid, f1.mid, alpha);
       state.telemetry.high = lerp(f0.high, f1.high, alpha);
       state.telemetry.onset = lerp(f0.onset, f1.onset, alpha);
+
+      if (typeof f0.centroid_hz === "number") {
+        state.telemetry.centroid_hz = lerp(f0.centroid_hz, f1.centroid_hz ?? f0.centroid_hz, alpha);
+      }
+      if (typeof f0.flatness === "number") {
+        state.telemetry.flatness = lerp(f0.flatness, f1.flatness ?? f0.flatness, alpha);
+      }
+      if (typeof f0.pressure_pa === "number") {
+        state.telemetry.pressure_pa = lerp(f0.pressure_pa, f1.pressure_pa ?? f0.pressure_pa, alpha);
+      }
+      if (typeof f0.temp_k === "number") {
+        state.telemetry.temp_k = lerp(f0.temp_k, f1.temp_k ?? f0.temp_k, alpha);
+      }
+      if (typeof f0.reaction_rate === "number") {
+        state.telemetry.reaction_rate = lerp(f0.reaction_rate, f1.reaction_rate ?? f0.reaction_rate, alpha);
+      }
+      if (typeof f0.adrenaline === "number") {
+        state.telemetry.adrenaline = lerp(f0.adrenaline, f1.adrenaline ?? f0.adrenaline, alpha);
+      }
+      if (typeof f0.serotonin === "number") {
+        state.telemetry.serotonin = lerp(f0.serotonin, f1.serotonin ?? f0.serotonin, alpha);
+      }
     }
 
     // Trigger beats[]
@@ -529,23 +783,43 @@
     }
     const rmsRaw = Math.sqrt(sq / timeBuf.length);
 
-    // Convert dB spectrum to linear magnitude + compute spectral flux
+    // Convert dB spectrum to linear magnitude + compute SuperFlux, Spectral Centroid & Wiener Flatness
     const mag = new Float32Array(freqDb.length);
+    const hzPerBin = (audioState.ctx ? audioState.ctx.sampleRate : 48000) / analyser.fftSize;
     let fullFlux = 0;
     let lowFlux = 0;
+    let powSum = 0;
+    let weightedFreqSum = 0;
+    let logPowSum = 0;
+    let audBins = 0;
     for (let i = 1; i < freqDb.length; i++) {
       const db = freqDb[i];
       const m = db > -140 ? Math.pow(10, db / 20) : 0;
       mag[i] = m;
-      const diff = m - prevMag[i];
+      const p = m * m;
+      const freq = i * hzPerBin;
+      if (freq >= 20 && freq <= 16000) {
+        powSum += p;
+        weightedFreqSum += freq * p;
+        logPowSum += Math.log(p + 1e-12);
+        audBins++;
+      }
+      const logM = Math.log1p(10.0 * m);
+      const prevLogM = prevMag[i];
+      const diff = logM - prevLogM;
       if (diff > 0) {
         fullFlux += diff;
         if (i <= bins.lowFluxEnd) {
           lowFlux += diff;
         }
       }
-      prevMag[i] = m;
+      prevMag[i] = logM;
     }
+
+    const centroidHz = powSum > 1e-12 ? weightedFreqSum / powSum : 0;
+    const arithMeanPow = audBins > 0 ? powSum / audBins + 1e-12 : 1e-12;
+    const geomMeanPow = audBins > 0 ? Math.exp(logPowSum / audBins) : 0;
+    const flatness = clamp(geomMeanPow / arithMeanPow, 0, 1);
 
     const subRaw = bandRmsFromLinearMag(mag, bins.sub_bass[0], bins.sub_bass[1]);
     const bassRaw = bandRmsFromLinearMag(mag, bins.bass[0], bins.bass[1]);
@@ -623,6 +897,9 @@
     state.telemetry.high = highN;
     state.telemetry.onset = onsetN;
     state.telemetry.bpm = audioState.estimatedBpm;
+    state.telemetry.centroid_hz = centroidHz;
+    state.telemetry.flatness = flatness;
+    state.telemetry.pressure_pa = acousticPressurePa(rmsN);
     state.telemetry.section =
       heartbeatN >= DROP_THRESHOLD
         ? "drop"
@@ -680,6 +957,15 @@
           state.telemetry.high = clamp(Number(frame.high) || 0, 0, 1);
           state.telemetry.onset = clamp(Number(frame.onset) || 0, 0, 1);
           state.telemetry.bpm = Number(frame.bpm) || 0;
+          if (typeof frame.centroid_hz === "number") state.telemetry.centroid_hz = frame.centroid_hz;
+          if (typeof frame.flatness === "number") state.telemetry.flatness = frame.flatness;
+          if (typeof frame.pressure_pa === "number") state.telemetry.pressure_pa = frame.pressure_pa;
+          if (typeof frame.temp_k === "number") state.telemetry.temp_k = frame.temp_k;
+          if (typeof frame.reaction_rate === "number") state.telemetry.reaction_rate = frame.reaction_rate;
+          if (typeof frame.adrenaline === "number") state.telemetry.adrenaline = frame.adrenaline;
+          if (typeof frame.serotonin === "number") state.telemetry.serotonin = frame.serotonin;
+          if (typeof frame.chladni_n === "number") state.telemetry.chladni_n = frame.chladni_n;
+          if (typeof frame.chladni_m === "number") state.telemetry.chladni_m = frame.chladni_m;
           state.telemetry.section = hb >= DROP_THRESHOLD ? "drop" : "live";
 
           const isBeat = Boolean(frame.beat);
@@ -733,9 +1019,20 @@
       high: 0,
       onset: 0,
       bpm: 0,
+      centroid_hz: 0,
+      flatness: 0,
+      pressure_pa: 0,
+      temp_k: AMBIENT_TEMP_K,
+      phase: "CONDENSED",
+      reaction_rate: 0,
+      adrenaline: 0,
+      serotonin: 0.35,
+      chladni_n: 2,
+      chladni_m: 3,
       section: "standby",
       trackName: "STANDBY",
     };
+    resetBioPhysics();
   }
 
   function pushOscSample(hb, isBeat, isDrop) {
@@ -850,6 +1147,8 @@
     state.lastBeatPerfMs = nowPerf;
     state.lastBeatId++;
     state.beatPulseFlash = 1.0;
+    bioPhysics.beatPending = true;
+    bioPhysics.beatStrengthPending = strength;
 
     if (playSynth) {
       playSubBassThump(strength, isDrop);
@@ -1016,22 +1315,26 @@
       p.vy = dy * 640;
       p.parryActiveUntil = nowPerf + 240;
       p.invulnUntil = Math.max(p.invulnUntil, nowPerf + 260);
-      p.dashCooldownUntil = nowPerf + 180;
+      p.dashCooldownUntil = nowPerf + (bioPhysics.reactionRate >= 0.45 ? 140 : 180);
+
+      // Exothermic parry spike heats the arena plasma
+      bioPhysics.parryHeatK = Math.min(260, bioPhysics.parryHeatK + 42);
 
       // Parry ring shockwave
+      const parryMaxR = 135 + bioPhysics.reactionRate * 50;
       game.shockwaves.push({
         x: p.x,
         y: p.y,
         r: p.radius,
-        maxR: 135,
+        maxR: parryMaxR,
         speed: 540,
         alpha: 0.95,
         color: COLORS.gold,
         lineWidth: 3,
       });
 
-      // Clear nearby enemy shards
-      const parryRadius = 130;
+      // Clear nearby enemy shards (Arrhenius overdrive expands parry radius)
+      const parryRadius = 130 + bioPhysics.reactionRate * 45;
       let cleared = 0;
       for (let i = game.shards.length - 1; i >= 0; i--) {
         const s = game.shards[i];
@@ -1067,13 +1370,81 @@
     updateHudDom();
   }
 
+  function stepBioPhysics(dt) {
+    const tel = state.telemetry;
+    const hb = clamp(tel.heartbeat || 0, 0, 1);
+    const rms = clamp(tel.rms || 0, 0, 1);
+    const sub = clamp(tel.sub_bass || 0, 0, 1);
+    const isBeat = bioPhysics.beatPending;
+
+    // 1. Damped Driven Harmonic Oscillator: m*x'' + c*x' + k*x = F_acoustic(t)
+    const driveForce = hb * 210.0 + (isBeat ? 95.0 : 0.0);
+    const accel =
+      (driveForce - DAMPING_C * bioPhysics.springVel - SPRING_K * bioPhysics.springDisp) /
+      SPRING_MASS;
+    bioPhysics.springVel += accel * dt;
+    bioPhysics.springDisp = clamp(bioPhysics.springDisp + bioPhysics.springVel * dt, -0.5, 1.5);
+
+    // 2. Thermodynamics & Arrhenius Chemistry (prefer upstream v1.1 values if streamed, else integrate)
+    bioPhysics.parryHeatK = Math.max(0, bioPhysics.parryHeatK - dt * 28.0);
+    if (typeof tel.temp_k === "number" && tel.temp_k > 0 && (state.mode === "beatmap" || state.mode === "bridge")) {
+      bioPhysics.tempK = clamp(tel.temp_k + bioPhysics.parryHeatK, AMBIENT_TEMP_K, 1450.0);
+    } else {
+      let dHeat = HEATING_GAIN * (0.65 * hb * hb + 0.35 * rms * rms);
+      if (isBeat) dHeat += 180.0 * hb;
+      const dCool = COOLING_COEFF * (bioPhysics.tempK - AMBIENT_TEMP_K);
+      bioPhysics.tempK = clamp(bioPhysics.tempK + (dHeat - dCool) * dt + bioPhysics.parryHeatK * dt * 0.8, AMBIENT_TEMP_K, 1450.0);
+    }
+
+    bioPhysics.phase = classifyMatterPhase(bioPhysics.tempK);
+    bioPhysics.reactionRate =
+      typeof tel.reaction_rate === "number" && (state.mode === "beatmap" || state.mode === "bridge") && bioPhysics.parryHeatK < 5
+        ? clamp(tel.reaction_rate, 0, 1)
+        : arrheniusRateNormalized(bioPhysics.tempK);
+
+    // 3. Neurochemistry (Adrenaline & Serotonin)
+    if (typeof tel.adrenaline === "number" && (state.mode === "beatmap" || state.mode === "bridge")) {
+      bioPhysics.adrenaline = clamp(tel.adrenaline, 0, 1);
+    } else {
+      const targetAdr = Math.min(1.0, 0.75 * hb + (isBeat ? 0.25 : 0.0));
+      const rateAdr = targetAdr > bioPhysics.adrenaline ? 3.8 : 0.65;
+      bioPhysics.adrenaline = clamp(bioPhysics.adrenaline + (targetAdr - bioPhysics.adrenaline) * Math.min(1, rateAdr * dt), 0, 1);
+    }
+
+    if (typeof tel.serotonin === "number" && (state.mode === "beatmap" || state.mode === "bridge")) {
+      bioPhysics.serotonin = clamp(tel.serotonin, 0, 1);
+    } else {
+      const tonalPurity = 1.0 - clamp(tel.flatness || 0, 0, 1);
+      const calmFactor = Math.max(0, 1.0 - hb * 1.8) * (0.4 + 0.6 * tonalPurity);
+      bioPhysics.serotonin = clamp(bioPhysics.serotonin + (calmFactor - bioPhysics.serotonin) * Math.min(1, 0.9 * dt), 0, 1);
+    }
+
+    // 4. Acoustic Pressure, Centroid & Chladni Mode Numbers
+    bioPhysics.centroidHz = typeof tel.centroid_hz === "number" && tel.centroid_hz > 0
+      ? tel.centroid_hz
+      : 160 + (tel.mid || 0) * 1400 + (tel.high || 0) * 2800;
+    bioPhysics.pressurePa = typeof tel.pressure_pa === "number" && tel.pressure_pa > 0
+      ? tel.pressure_pa
+      : state.mode === "idle" ? 0 : acousticPressurePa(rms);
+
+    const [cn, cm] = cymaticModes(bioPhysics.centroidHz, sub);
+    bioPhysics.chladniN = tel.chladni_n || cn;
+    bioPhysics.chladniM = tel.chladni_m || cm;
+
+    bioPhysics.beatPending = false;
+    bioPhysics.beatStrengthPending = 0;
+  }
+
   function stepGame(dt, nowPerf) {
+    stepBioPhysics(dt);
+
     const w = game.width;
     const h = game.height;
     const cx = w * 0.5;
     const cy = h * 0.5;
     const minDim = Math.min(w, h);
-    const coreR = minDim * 0.115 * (1 + state.telemetry.heartbeat * 0.65);
+    const coreScale = clamp(1.0 + state.telemetry.heartbeat * 0.45 + bioPhysics.springDisp * 0.28, 0.85, 1.95);
+    const coreR = minDim * 0.115 * coreScale;
 
     if (!game.player.initialized) {
       resetGameRun();
@@ -1085,16 +1456,35 @@
     game.shake = Math.max(0, game.shake - dt * 36);
     game.hitFlash = Math.max(0, game.hitFlash - dt * 3.5);
 
-    // Passive shield regen during breakdown
-    if (!game.isGameOver && state.telemetry.section === "breakdown" && game.hp < game.maxHp) {
-      game.hp = Math.min(game.maxHp, game.hp + dt * 3.5);
+    // Serotonin parasympathetic shield regen during calm breakdowns / low heartbeat
+    if (
+      !game.isGameOver &&
+      state.mode !== "idle" &&
+      (state.telemetry.section === "breakdown" || state.telemetry.heartbeat < 0.25) &&
+      game.hp < game.maxHp
+    ) {
+      game.hp = Math.min(game.maxHp, game.hp + dt * (2.0 + 3.0 * bioPhysics.serotonin));
     }
 
-    // Update shockwaves
+    // Update shockwaves & apply cylindrical 1/sqrt(r) wavefront radiation impulse
     for (let i = game.shockwaves.length - 1; i >= 0; i--) {
       const sw = game.shockwaves[i];
+      const prevR = sw.r;
       sw.r += sw.speed * dt;
       sw.alpha = clamp(1 - sw.r / sw.maxR, 0, 1);
+
+      if (sw.x === cx && sw.y === cy) {
+        const waveAmp = 55.0 / Math.sqrt(Math.max(30, sw.r));
+        for (let k = 0; k < game.particles.length; k++) {
+          const pt = game.particles[k];
+          const pd = Math.hypot(pt.x - cx, pt.y - cy);
+          if (pd >= prevR && pd <= sw.r && pd > 1) {
+            pt.vx += ((pt.x - cx) / pd) * waveAmp * 26;
+            pt.vy += ((pt.y - cy) / pd) * waveAmp * 26;
+          }
+        }
+      }
+
       if (sw.r >= sw.maxR) {
         game.shockwaves.splice(i, 1);
       }
@@ -1138,7 +1528,7 @@
 
       if (ax !== 0 || ay !== 0) {
         const len = Math.hypot(ax, ay);
-        const accel = 1650;
+        const accel = 1650 * (1 + bioPhysics.adrenaline * 0.35);
         p.vx += (ax / len) * accel * dt;
         p.vy += (ay / len) * accel * dt;
       }
@@ -1180,9 +1570,12 @@
       if (orb.y < 24 || orb.y > h - 24) orb.vy *= -1;
 
       const d = Math.hypot(orb.x - p.x, orb.y - p.y);
-      if (d < 62) {
-        orb.x += ((p.x - orb.x) / Math.max(1, d)) * 220 * dt;
-        orb.y += ((p.y - orb.y) / Math.max(1, d)) * 220 * dt;
+      const magnetRadius = 62 + bioPhysics.reactionRate * 95;
+      if (d < magnetRadius && d > 1) {
+        // Inverse-square magnetic pull boosted by Arrhenius reaction rate
+        const pull = (220 + bioPhysics.reactionRate * 380) * clamp(60 / Math.max(25, d), 0.35, 2.2);
+        orb.x += ((p.x - orb.x) / d) * pull * dt;
+        orb.y += ((p.y - orb.y) / d) * pull * dt;
       }
 
       if (d <= p.radius + orb.r + 4) {
@@ -1299,6 +1692,21 @@
       ctx.translate(sx, sy);
     }
 
+    // 2D Chladni Standing-Wave Cymatics Background
+    const palette = getThermalPalette(bioPhysics.tempK, bioPhysics.reactionRate);
+    updateChladniCanvas(
+      bioPhysics.chladniN,
+      bioPhysics.chladniM,
+      Math.max(hb, sub),
+      bioPhysics.reactionRate,
+      palette
+    );
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalAlpha = 0.65;
+    ctx.drawImage(chladniState.canvas, 0, 0, w, h);
+    ctx.restore();
+
     // Subtle cyber grid
     ctx.strokeStyle = isDrop
       ? "rgba(244, 63, 94, 0.08)"
@@ -1339,14 +1747,14 @@
       ctx.restore();
     }
 
-    // Central Beating Heart Core (radius & glow scale smoothly with 1.0 + heartbeat * 0.65)
-    const coreScale = 1.0 + hb * 0.65;
+    // Central Beating Heart Core (Harmonic Spring-Damper + Wien Thermal Plasma Shift)
+    const coreScale = clamp(1.0 + hb * 0.45 + bioPhysics.springDisp * 0.28, 0.85, 1.95);
     const coreR = minDim * 0.115 * coreScale;
 
     // Outer bloom halo
     const halo = ctx.createRadialGradient(cx, cy, coreR * 0.2, cx, cy, coreR * 2.1);
-    halo.addColorStop(0, isDrop ? "rgba(244, 63, 94, 0.65)" : "rgba(244, 63, 94, 0.38)");
-    halo.addColorStop(0.55, "rgba(34, 211, 238, 0.12)");
+    halo.addColorStop(0, rgbStr(palette.haloRgb, isDrop ? 0.68 : 0.42));
+    halo.addColorStop(0.55, "rgba(34, 211, 238, 0.14)");
     halo.addColorStop(1, "rgba(10, 12, 18, 0)");
     ctx.fillStyle = halo;
     ctx.beginPath();
@@ -1366,11 +1774,11 @@
     ctx.stroke();
     ctx.restore();
 
-    // Heart Core sphere
+    // Heart Core sphere (blackbody shifted)
     const coreGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, coreR);
-    coreGrad.addColorStop(0, "#ffe4e6");
-    coreGrad.addColorStop(0.45, COLORS.crimson);
-    coreGrad.addColorStop(1, "rgba(190, 18, 60, 0.85)");
+    coreGrad.addColorStop(0, rgbStr(palette.innerRgb, 1));
+    coreGrad.addColorStop(0.45, rgbStr(palette.midRgb, 1));
+    coreGrad.addColorStop(1, rgbStr(palette.outerRgb, 0.88));
     ctx.fillStyle = coreGrad;
     ctx.beginPath();
     ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
@@ -1650,6 +2058,20 @@
     const sec = (tel.section || "standby").toLowerCase();
     dom.telSectionBadge.textContent = sec.toUpperCase();
     dom.telSectionBadge.className = `section-badge badge-${sec}`;
+
+    // Physics & Chemistry Telemetry Card
+    dom.phyTemp.textContent = `${Math.round(bioPhysics.tempK)} K`;
+    dom.phyPressure.textContent = `${bioPhysics.pressurePa.toFixed(2)} Pa`;
+    dom.phyCentroid.textContent = `${Math.round(bioPhysics.centroidHz)} Hz`;
+    dom.phyChladni.textContent = `${bioPhysics.chladniN},${bioPhysics.chladniM}`;
+
+    const phase = (bioPhysics.phase || "CONDENSED").toLowerCase();
+    dom.phyPhaseBadge.textContent = bioPhysics.phase || "CONDENSED";
+    dom.phyPhaseBadge.className = `phase-badge phase-${phase}`;
+
+    setMeter(dom.meterArrhenius, dom.valArrhenius, bioPhysics.reactionRate);
+    setMeter(dom.meterAdrenaline, dom.valAdrenaline, bioPhysics.adrenaline);
+    setMeter(dom.meterSerotonin, dom.valSerotonin, bioPhysics.serotonin);
   }
 
   // ---------------------------------------------------------------------------
